@@ -309,7 +309,7 @@ async def figma_auth(session_id: str = Query(...), redirect_url: str = Query(...
     params = {
         "client_id": FIGMA_CLIENT_ID,
         "redirect_uri": callback_url,
-        "scope": "file_content:read",
+        "scope": "file_content:read,current_user:read",
         "state": encoded_state,
         "response_type": "code",
     }
