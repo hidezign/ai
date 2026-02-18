@@ -424,6 +424,13 @@ async def figma_status(session_id: str):
     expires_at = token_doc.get("expires_at", 0)
     now = datetime.now(timezone.utc).timestamp()
     
+    # Handle legacy string format from older records
+    if isinstance(expires_at, str):
+        try:
+            expires_at = datetime.fromisoformat(expires_at).timestamp()
+        except Exception:
+            expires_at = 0
+    
     if now > (expires_at - 300) and token_doc.get("refresh_token"):
         # Token expired or about to expire — attempt refresh
         refreshed = await refresh_figma_token(session_id, token_doc)
