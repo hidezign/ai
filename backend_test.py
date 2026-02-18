@@ -179,7 +179,7 @@ class Prompt2UIAPITester:
         return False
 
     def test_figma_auth(self):
-        """Test GET /api/figma/auth endpoint"""
+        """Test GET /api/figma/auth endpoint with updated scope and encoding"""
         params = {
             "session_id": self.session_id,
             "redirect_url": "https://ui-from-prompt.preview.emergentagent.com"
@@ -190,14 +190,31 @@ class Prompt2UIAPITester:
         if status_code == 200:
             if isinstance(data, dict) and "auth_url" in data:
                 auth_url = data["auth_url"]
-                if "figma.com/oauth" in auth_url and "client_id=" in auth_url:
-                    self.log_result("Figma Auth", True, "Figma OAuth URL generated", {
-                        "auth_url_contains_figma": "figma.com" in auth_url,
-                        "auth_url_contains_client_id": "client_id=" in auth_url
+                callback_url = data.get("callback_url", "")
+                
+                # Check required components
+                checks = {
+                    "figma_oauth_base": "figma.com/oauth" in auth_url,
+                    "client_id_present": "client_id=" in auth_url,
+                    "correct_scope": "scope=file_content%3Aread" in auth_url,  # URL encoded
+                    "callback_url_present": callback_url and "/api/figma/callback" in callback_url,
+                    "state_parameter": "state=" in auth_url,
+                    "response_type": "response_type=code" in auth_url
+                }
+                
+                all_passed = all(checks.values())
+                
+                if all_passed:
+                    self.log_result("Figma Auth", True, "Figma OAuth URL with correct scope and encoding", {
+                        "auth_url_valid": True,
+                        "callback_url": callback_url,
+                        "scope_correct": "file_content:read" in auth_url or "file_content%3Aread" in auth_url,
+                        "checks": checks
                     })
                     return True
                 else:
-                    self.log_result("Figma Auth", False, f"Invalid auth URL format: {auth_url}")
+                    failed_checks = [k for k, v in checks.items() if not v]
+                    self.log_result("Figma Auth", False, f"Failed checks: {failed_checks}. Auth URL: {auth_url}")
                     return False
             else:
                 self.log_result("Figma Auth", False, "Missing 'auth_url' in response")
