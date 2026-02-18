@@ -1,51 +1,129 @@
-import { useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import "@/App.css";
-import { BrowserRouter, Routes, Route } from "react-router-dom";
+import { BrowserRouter, Routes, Route, useNavigate, useSearchParams } from "react-router-dom";
 import axios from "axios";
+import { Toaster, toast } from "sonner";
+import LandingPage from "@/components/LandingPage";
+import ResultsPage from "@/components/ResultsPage";
 
 const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
-const API = `${BACKEND_URL}/api`;
+export const API = `${BACKEND_URL}/api`;
 
-const Home = () => {
-  const helloWorldApi = async () => {
+function AppRoutes() {
+  const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const [sessionId] = useState(() => {
+    const stored = localStorage.getItem("p2ui_session");
+    if (stored) return stored;
+    const id = crypto.randomUUID();
+    localStorage.setItem("p2ui_session", id);
+    return id;
+  });
+  const [figmaConnected, setFigmaConnected] = useState(false);
+  const [figmaUser, setFigmaUser] = useState(null);
+
+  const checkFigmaStatus = useCallback(async () => {
     try {
-      const response = await axios.get(`${API}/`);
-      console.log(response.data.message);
-    } catch (e) {
-      console.error(e, `errored out requesting / api`);
+      const res = await axios.get(`${API}/figma/status/${sessionId}`);
+      setFigmaConnected(res.data.connected);
+      if (res.data.connected) {
+        setFigmaUser({
+          name: res.data.user_name,
+          email: res.data.user_email,
+          img: res.data.user_img_url,
+        });
+      }
+    } catch {
+      // Not connected
+    }
+  }, [sessionId]);
+
+  useEffect(() => {
+    checkFigmaStatus();
+  }, [checkFigmaStatus]);
+
+  useEffect(() => {
+    if (searchParams.get("figma_connected") === "true") {
+      setFigmaConnected(true);
+      const user = searchParams.get("figma_user");
+      if (user) {
+        setFigmaUser({ name: user });
+        toast.success(`Connected to Figma as ${user}`);
+      }
+    }
+    if (searchParams.get("figma_error")) {
+      toast.error("Failed to connect to Figma. Please try again.");
+    }
+  }, [searchParams]);
+
+  const connectFigma = async () => {
+    try {
+      const currentUrl = window.location.origin;
+      const res = await axios.get(`${API}/figma/auth`, {
+        params: { session_id: sessionId, redirect_url: currentUrl }
+      });
+      window.location.href = res.data.auth_url;
+    } catch {
+      toast.error("Failed to initiate Figma connection");
     }
   };
 
-  useEffect(() => {
-    helloWorldApi();
-  }, []);
+  const disconnectFigma = async () => {
+    try {
+      await axios.post(`${API}/figma/disconnect/${sessionId}`);
+      setFigmaConnected(false);
+      setFigmaUser(null);
+      toast.success("Disconnected from Figma");
+    } catch {
+      toast.error("Failed to disconnect");
+    }
+  };
 
   return (
-    <div>
-      <header className="App-header">
-        <a
-          className="App-link"
-          href="https://emergent.sh"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <img src="https://avatars.githubusercontent.com/in/1201222?s=120&u=2686cf91179bbafbc7a71bfbc43004cf9ae1acea&v=4" />
-        </a>
-        <p className="mt-5">Building something incredible ~!</p>
-      </header>
-    </div>
+    <Routes>
+      <Route
+        path="/"
+        element={
+          <LandingPage
+            sessionId={sessionId}
+            figmaConnected={figmaConnected}
+            figmaUser={figmaUser}
+            onConnectFigma={connectFigma}
+            onDisconnectFigma={disconnectFigma}
+            onGenerate={(projectId) => navigate(`/results/${projectId}`)}
+          />
+        }
+      />
+      <Route
+        path="/results/:projectId"
+        element={
+          <ResultsPage
+            sessionId={sessionId}
+            figmaConnected={figmaConnected}
+            figmaUser={figmaUser}
+            onConnectFigma={connectFigma}
+          />
+        }
+      />
+    </Routes>
   );
-};
+}
 
 function App() {
   return (
-    <div className="App">
+    <div className="min-h-screen bg-[#050505]">
+      <Toaster
+        position="top-right"
+        toastOptions={{
+          style: {
+            background: '#121212',
+            border: '1px solid #2A2A2A',
+            color: '#EDEDED',
+          }
+        }}
+      />
       <BrowserRouter>
-        <Routes>
-          <Route path="/" element={<Home />}>
-            <Route index element={<Home />} />
-          </Route>
-        </Routes>
+        <AppRoutes />
       </BrowserRouter>
     </div>
   );
