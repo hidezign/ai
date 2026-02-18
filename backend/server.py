@@ -415,10 +415,27 @@ async def figma_callback(code: str = Query(...), state: str = Query(...)):
 
 @api_router.get("/figma/status/{session_id}")
 async def figma_status(session_id: str):
-    """Check if user has connected Figma."""
+    """Check if user has connected Figma. Auto-refreshes expired tokens."""
     token_doc = await db.figma_tokens.find_one({"session_id": session_id}, {"_id": 0})
     if not token_doc:
         return {"connected": False}
+    
+    # Check if token is expired (with 5-min buffer)
+    expires_at = token_doc.get("expires_at", 0)
+    now = datetime.now(timezone.utc).timestamp()
+    
+    if now > (expires_at - 300) and token_doc.get("refresh_token"):
+        # Token expired or about to expire — attempt refresh
+        refreshed = await refresh_figma_token(session_id, token_doc)
+        if not refreshed:
+            # Refresh failed, user needs to re-authenticate
+            return {
+                "connected": False,
+                "expired": True,
+                "message": "Figma session expired. Please reconnect."
+            }
+        # Re-fetch updated doc
+        token_doc = await db.figma_tokens.find_one({"session_id": session_id}, {"_id": 0})
     
     return {
         "connected": True,
@@ -426,6 +443,63 @@ async def figma_status(session_id: str):
         "user_email": token_doc.get("user_email", ""),
         "user_img_url": token_doc.get("user_img_url", ""),
     }
+
+
+async def refresh_figma_token(session_id: str, token_doc: dict) -> bool:
+    """Refresh an expired Figma access token. Returns True on success."""
+    encrypted_refresh = token_doc.get("refresh_token", "")
+    if not encrypted_refresh:
+        return False
+    
+    try:
+        refresh_token = decrypt_token(encrypted_refresh)
+    except Exception:
+        logger.error(f"Failed to decrypt refresh token for session {session_id}")
+        return False
+    
+    auth_string = f"{FIGMA_CLIENT_ID}:{FIGMA_CLIENT_SECRET}"
+    auth_header = base64.b64encode(auth_string.encode()).decode()
+    
+    try:
+        async with httpx.AsyncClient(timeout=15.0) as http_client:
+            res = await http_client.post(
+                "https://api.figma.com/v1/oauth/token",
+                headers={
+                    "Authorization": f"Basic {auth_header}",
+                    "Content-Type": "application/x-www-form-urlencoded"
+                },
+                data={
+                    "refresh_token": refresh_token,
+                    "grant_type": "refresh_token"
+                }
+            )
+        
+        if res.status_code != 200:
+            logger.error(f"Figma token refresh failed: {res.status_code} {res.text}")
+            return False
+        
+        data = res.json()
+        new_access = data.get("access_token", "")
+        new_refresh = data.get("refresh_token", refresh_token)
+        new_expires = data.get("expires_in", 86400)
+        
+        if not new_access:
+            return False
+        
+        await db.figma_tokens.update_one(
+            {"session_id": session_id},
+            {"$set": {
+                "access_token": encrypt_token(new_access),
+                "refresh_token": encrypt_token(new_refresh),
+                "expires_at": (datetime.now(timezone.utc).timestamp() + new_expires),
+            }}
+        )
+        logger.info(f"Figma token refreshed for session {session_id}")
+        return True
+    
+    except Exception as e:
+        logger.error(f"Error refreshing Figma token: {e}")
+        return False
 
 
 @api_router.get("/figma/setup-info")
