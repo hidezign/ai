@@ -32,6 +32,10 @@ function AppRoutes() {
           email: res.data.user_email,
           img: res.data.user_img_url,
         });
+      } else if (res.data.expired) {
+        toast.error("Figma session expired. Please reconnect.");
+        setFigmaConnected(false);
+        setFigmaUser(null);
       }
     } catch {
       // Not connected
