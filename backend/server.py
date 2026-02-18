@@ -397,7 +397,7 @@ async def figma_callback(code: str = Query(...), state: str = Query(...)):
                 "session_id": session_id,
                 "access_token": encrypt_token(access_token),
                 "refresh_token": encrypt_token(refresh_token) if refresh_token else "",
-                "expires_at": datetime.now(timezone.utc).isoformat(),
+                "expires_at": (datetime.now(timezone.utc).timestamp() + expires_in),
                 "user_handle": user_info.get("handle", ""),
                 "user_email": user_info.get("email", ""),
                 "user_img_url": user_info.get("img_url", ""),
