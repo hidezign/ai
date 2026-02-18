@@ -302,83 +302,115 @@ async def figma_auth(session_id: str = Query(...), redirect_url: str = Query(...
     state = f"{session_id}|{redirect_url}"
     encoded_state = base64.urlsafe_b64encode(state.encode()).decode()
     
-    callback_url = f"{redirect_url.split('/figma')[0]}/api/figma/callback"
+    # Build callback URL - must match exactly what's registered in Figma app settings
+    callback_url = f"{redirect_url.rstrip('/')}/api/figma/callback"
     
-    figma_auth_url = (
-        f"https://www.figma.com/oauth?"
-        f"client_id={FIGMA_CLIENT_ID}"
-        f"&redirect_uri={callback_url}"
-        f"&scope=files:read"
-        f"&state={encoded_state}"
-        f"&response_type=code"
-    )
-    return {"auth_url": figma_auth_url}
+    # Build OAuth URL with proper encoding
+    params = {
+        "client_id": FIGMA_CLIENT_ID,
+        "redirect_uri": callback_url,
+        "scope": "file_content:read",
+        "state": encoded_state,
+        "response_type": "code",
+    }
+    figma_auth_url = f"https://www.figma.com/oauth?{urlencode(params)}"
+    
+    logger.info(f"Figma OAuth initiated. Callback URL: {callback_url}")
+    return {
+        "auth_url": figma_auth_url,
+        "callback_url": callback_url,
+        "note": "Ensure this callback_url is registered in your Figma app settings at https://www.figma.com/developers/apps"
+    }
 
 
 @api_router.get("/figma/callback")
 async def figma_callback(code: str = Query(...), state: str = Query(...)):
     """Handle Figma OAuth callback."""
+    logger.info(f"Figma callback received with code length: {len(code)}")
     try:
         decoded_state = base64.urlsafe_b64decode(state.encode()).decode()
         session_id, redirect_url = decoded_state.split("|", 1)
-    except Exception:
+    except Exception as e:
+        logger.error(f"Failed to decode state: {e}")
         raise HTTPException(status_code=400, detail="Invalid state parameter")
     
-    callback_url = f"{redirect_url.split('/figma')[0]}/api/figma/callback"
+    # Must use the exact same callback URL
+    callback_url = f"{redirect_url.rstrip('/')}/api/figma/callback"
     
-    # Exchange code for token
+    # Exchange code for token using Basic auth
     auth_string = f"{FIGMA_CLIENT_ID}:{FIGMA_CLIENT_SECRET}"
     auth_header = base64.b64encode(auth_string.encode()).decode()
     
-    async with httpx.AsyncClient() as http_client:
-        token_response = await http_client.post(
-            "https://api.figma.com/v1/oauth/token",
-            headers={
-                "Authorization": f"Basic {auth_header}",
-                "Content-Type": "application/x-www-form-urlencoded"
-            },
-            data={
-                "redirect_uri": callback_url,
-                "code": code,
-                "grant_type": "authorization_code"
-            }
+    try:
+        async with httpx.AsyncClient(timeout=30.0) as http_client:
+            token_response = await http_client.post(
+                "https://api.figma.com/v1/oauth/token",
+                headers={
+                    "Authorization": f"Basic {auth_header}",
+                    "Content-Type": "application/x-www-form-urlencoded"
+                },
+                data={
+                    "redirect_uri": callback_url,
+                    "code": code,
+                    "grant_type": "authorization_code"
+                }
+            )
+        
+        logger.info(f"Figma token response status: {token_response.status_code}")
+        
+        if token_response.status_code != 200:
+            logger.error(f"Figma token error status: {token_response.status_code}")
+            logger.error(f"Figma token error body: {token_response.text}")
+            error_msg = "token_exchange_failed"
+            try:
+                err_data = token_response.json()
+                error_msg = err_data.get("message", err_data.get("error", error_msg))
+            except Exception:
+                pass
+            return RedirectResponse(url=f"{redirect_url}?figma_error={quote(error_msg)}")
+        
+        token_data = token_response.json()
+        access_token = token_data.get("access_token", "")
+        refresh_token = token_data.get("refresh_token", "")
+        
+        if not access_token:
+            logger.error(f"No access token in response: {token_data}")
+            return RedirectResponse(url=f"{redirect_url}?figma_error=no_access_token")
+        
+        # Get user info
+        user_info = {}
+        async with httpx.AsyncClient(timeout=15.0) as http_client:
+            me_response = await http_client.get(
+                "https://api.figma.com/v1/me",
+                headers={"Authorization": f"Bearer {access_token}"}
+            )
+            if me_response.status_code == 200:
+                user_info = me_response.json()
+                logger.info(f"Figma user connected: {user_info.get('handle', 'unknown')}")
+            else:
+                logger.error(f"Figma /me failed: {me_response.status_code} {me_response.text}")
+        
+        # Store encrypted token
+        await db.figma_tokens.update_one(
+            {"session_id": session_id},
+            {"$set": {
+                "session_id": session_id,
+                "access_token": encrypt_token(access_token),
+                "refresh_token": encrypt_token(refresh_token) if refresh_token else "",
+                "expires_at": datetime.now(timezone.utc).isoformat(),
+                "user_handle": user_info.get("handle", ""),
+                "user_email": user_info.get("email", ""),
+                "user_img_url": user_info.get("img_url", ""),
+            }},
+            upsert=True
         )
+        
+        handle = user_info.get("handle", "connected")
+        return RedirectResponse(url=f"{redirect_url}?figma_connected=true&figma_user={quote(handle)}")
     
-    if token_response.status_code != 200:
-        logger.error(f"Figma token error: {token_response.text}")
-        return RedirectResponse(url=f"{redirect_url}?figma_error=token_exchange_failed")
-    
-    token_data = token_response.json()
-    access_token = token_data.get("access_token", "")
-    refresh_token = token_data.get("refresh_token", "")
-    expires_in = token_data.get("expires_in", 86400)
-    
-    # Get user info
-    user_info = {}
-    async with httpx.AsyncClient() as http_client:
-        me_response = await http_client.get(
-            "https://api.figma.com/v1/me",
-            headers={"Authorization": f"Bearer {access_token}"}
-        )
-        if me_response.status_code == 200:
-            user_info = me_response.json()
-    
-    # Store encrypted token
-    await db.figma_tokens.update_one(
-        {"session_id": session_id},
-        {"$set": {
-            "session_id": session_id,
-            "access_token": encrypt_token(access_token),
-            "refresh_token": encrypt_token(refresh_token) if refresh_token else "",
-            "expires_at": datetime.now(timezone.utc).isoformat(),
-            "user_handle": user_info.get("handle", ""),
-            "user_email": user_info.get("email", ""),
-            "user_img_url": user_info.get("img_url", ""),
-        }},
-        upsert=True
-    )
-    
-    return RedirectResponse(url=f"{redirect_url}?figma_connected=true&figma_user={user_info.get('handle', '')}")
+    except httpx.RequestError as e:
+        logger.error(f"HTTP request error during Figma OAuth: {e}")
+        return RedirectResponse(url=f"{redirect_url}?figma_error=connection_error")
 
 
 @api_router.get("/figma/status/{session_id}")
