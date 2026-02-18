@@ -223,7 +223,48 @@ class Prompt2UIAPITester:
             self.log_result("Figma Auth", False, f"Status code: {status_code}, Response: {data}")
             return False
 
-    def test_figma_status(self):
+    def test_figma_setup_info(self):
+        """Test GET /api/figma/setup-info endpoint"""
+        params = {
+            "origin": "https://ui-from-prompt.preview.emergentagent.com"
+        }
+        
+        status_code, data = self.make_request("GET", "/figma/setup-info", params=params)
+        
+        if status_code == 200:
+            required_keys = ["callback_url", "client_id", "setup_steps"]
+            if all(key in data for key in required_keys):
+                callback_url = data["callback_url"]
+                client_id = data["client_id"]
+                setup_steps = data["setup_steps"]
+                
+                # Validate callback URL format
+                callback_valid = "/api/figma/callback" in callback_url and "ui-from-prompt.preview.emergentagent.com" in callback_url
+                
+                # Validate client ID is present
+                client_id_valid = bool(client_id and len(client_id) > 10)
+                
+                # Validate setup steps
+                steps_valid = isinstance(setup_steps, list) and len(setup_steps) >= 4
+                
+                if callback_valid and client_id_valid and steps_valid:
+                    self.log_result("Figma Setup Info", True, "Setup info returned correctly", {
+                        "callback_url": callback_url,
+                        "client_id_length": len(client_id) if client_id else 0,
+                        "setup_steps_count": len(setup_steps),
+                        "callback_url_valid": callback_valid
+                    })
+                    return True
+                else:
+                    self.log_result("Figma Setup Info", False, f"Invalid setup info - callback_valid: {callback_valid}, client_id_valid: {client_id_valid}, steps_valid: {steps_valid}")
+                    return False
+            else:
+                missing_keys = [k for k in required_keys if k not in data]
+                self.log_result("Figma Setup Info", False, f"Missing keys: {missing_keys}")
+                return False
+        else:
+            self.log_result("Figma Setup Info", False, f"Status code: {status_code}, Response: {data}")
+            return False
         """Test GET /api/figma/status/{session_id} endpoint"""
         status_code, data = self.make_request("GET", f"/figma/status/{self.session_id}")
         
