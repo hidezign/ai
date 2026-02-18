@@ -1,0 +1,93 @@
+{
+  "summary": {
+    "tests_passed": 8,
+    "tests_total": 8,
+    "success_rate": "100.0%",
+    "test_timestamp": "2026-02-18T15:41:12.477222"
+  },
+  "detailed_results": [
+    {
+      "test": "Health Check",
+      "passed": true,
+      "details": "API is responding correctly",
+      "timestamp": "2026-02-18T15:41:00.610423",
+      "response_data": {
+        "message": "Prompt2UI Web API"
+      }
+    },
+    {
+      "test": "Generate Variants",
+      "passed": true,
+      "details": "Generated 3 variants",
+      "timestamp": "2026-02-18T15:41:11.342862",
+      "response_data": {
+        "project_id": "dd1f1aff-7b41-43da-8180-4e4926448134",
+        "variant_count": 3,
+        "quality_results_count": 3
+      }
+    },
+    {
+      "test": "List Projects",
+      "passed": true,
+      "details": "Retrieved 2 projects",
+      "timestamp": "2026-02-18T15:41:11.592219",
+      "response_data": {
+        "project_count": 2
+      }
+    },
+    {
+      "test": "Get Project 637d94d8...",
+      "passed": true,
+      "details": "Project retrieved successfully",
+      "timestamp": "2026-02-18T15:41:11.770371",
+      "response_data": {
+        "project_id": "637d94d8-ccf7-4b8d-81ea-e960b986d660",
+        "variant_count": 3,
+        "device": "desktop",
+        "preset": "landing_page"
+      }
+    },
+    {
+      "test": "Figma Auth",
+      "passed": true,
+      "details": "Figma OAuth URL generated",
+      "timestamp": "2026-02-18T15:41:11.947032",
+      "response_data": {
+        "auth_url_contains_figma": true,
+        "auth_url_contains_client_id": true
+      }
+    },
+    {
+      "test": "Figma Status",
+      "passed": true,
+      "details": "Figma connection status: False",
+      "timestamp": "2026-02-18T15:41:12.054730",
+      "response_data": {
+        "connected": false,
+        "user_name": "",
+        "user_email": ""
+      }
+    },
+    {
+      "test": "Figma Disconnect",
+      "passed": true,
+      "details": "Figma disconnect: True",
+      "timestamp": "2026-02-18T15:41:12.239965",
+      "response_data": {
+        "disconnected": true
+      }
+    },
+    {
+      "test": "Export to Figma",
+      "passed": true,
+      "details": "Export data generated successfully",
+      "timestamp": "2026-02-18T15:41:12.475268",
+      "response_data": {
+        "figma_connected": false,
+        "has_figma_node_tree": true,
+        "has_svg_content": true,
+        "variant_name": "Minimalist Variant"
+      }
+    }
+  ]
+}
