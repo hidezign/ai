@@ -1,0 +1,178 @@
+{
+  "project_name": "Prompt2UI Web",
+  "design_philosophy": {
+    "identity": "The Anti-AI Designer (E1)",
+    "core_principles": [
+      "Fusion over Imitation: Mix tech precision with organic flow",
+      "Emotion First: The UI should feel 'magical' and 'instant'",
+      "Content is King: The generated UI is the hero",
+      "Dark Mode Default: Professional, high-contrast, focus-oriented"
+    ],
+    "hall_of_shame": [
+      "No 'Inter everywhere' - use Outfit for Headings",
+      "No generic 'Bootstrap' grids - use Bento layouts",
+      "No dull grey backgrounds - use Deep Obsidian with tinted overlays"
+    ]
+  },
+  "visual_identity": {
+    "theme": "dark",
+    "color_palette": {
+      "archetype": "The Performance Pro (tailored for Creative Tools)",
+      "base": {
+        "background": "#050505",
+        "surface": "#121212",
+        "surface_highlight": "#1E1E1E",
+        "border": "#2A2A2A"
+      },
+      "text": {
+        "primary": "#EDEDED",
+        "secondary": "#A1A1AA",
+        "muted": "#52525B"
+      },
+      "accents": {
+        "primary": "#6366F1",
+        "primary_hover": "#4F46E5",
+        "secondary": "#A855F7",
+        "success": "#22C55E",
+        "magic": "linear-gradient(135deg, #6366F1 0%, #A855F7 100%)"
+      },
+      "functional": {
+        "error": "#EF4444",
+        "warning": "#F59E0B",
+        "info": "#3B82F6"
+      }
+    },
+    "typography": {
+      "headings": {
+        "font_family": "Outfit, sans-serif",
+        "usage": "Landing page titles, Section headers, Feature names",
+        "weights": ["500", "600", "700"]
+      },
+      "body": {
+        "font_family": "Inter, sans-serif",
+        "usage": "UI text, Descriptions, Inputs",
+        "weights": ["400", "500"]
+      },
+      "code": {
+        "font_family": "JetBrains Mono, monospace",
+        "usage": "Code snippets, JSON previews, Technical specs",
+        "weights": ["400"]
+      }
+    },
+    "spacing": {
+      "scale": "Tailwind Standard",
+      "base_unit": "4px",
+      "container_padding": "p-6 md:p-8 lg:p-12"
+    },
+    "radius": {
+      "default": "0.5rem",
+      "sm": "0.25rem",
+      "lg": "0.75rem",
+      "pill": "9999px"
+    }
+  },
+  "ui_components": {
+    "buttons": {
+      "primary": {
+        "bg": "bg-primary hover:bg-primary/90",
+        "text": "text-white",
+        "style": "shadow-[0_0_15px_rgba(99,102,241,0.5)] transition-all hover:scale-105 active:scale-95"
+      },
+      "magic": {
+        "bg": "bg-gradient-to-r from-indigo-500 to-purple-500",
+        "text": "text-white font-bold tracking-wide",
+        "style": "animate-pulse-slow shadow-[0_0_20px_rgba(168,85,247,0.4)] hover:shadow-[0_0_30px_rgba(168,85,247,0.6)]"
+      },
+      "secondary": {
+        "bg": "bg-secondary/10 hover:bg-secondary/20",
+        "text": "text-secondary-foreground",
+        "border": "border border-secondary/20"
+      },
+      "ghost": {
+        "bg": "hover:bg-accent hover:text-accent-foreground",
+        "text": "text-muted-foreground"
+      }
+    },
+    "cards": {
+      "style": "bg-card/50 backdrop-blur-md border border-white/10 shadow-lg",
+      "hover": "hover:border-primary/50 hover:shadow-xl transition-all duration-300"
+    },
+    "inputs": {
+      "style": "bg-background/50 border-input focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all backdrop-blur-sm",
+      "placeholder": "text-muted-foreground/50"
+    }
+  },
+  "layout_strategies": {
+    "landing_page": {
+      "type": "Hero Centric",
+      "structure": "Full-screen hero with centered 'Magic Input'. Background features subtle animated 3D elements.",
+      "sections": [
+        "Hero (Prompt Input)",
+        "Features Grid (Bento Style)",
+        "Live Demo/Examples",
+        "Figma Integration CTA"
+      ]
+    },
+    "app_interface": {
+      "type": "Dashboard / Workspace",
+      "structure": "Top bar for navigation/branding. Main content area for Generation Results.",
+      "grid": "grid-cols-1 md:grid-cols-3 gap-6 (The 'Variant Trinity')"
+    }
+  },
+  "assets": {
+    "images": {
+      "hero_background": {
+        "url": "https://images.pexels.com/photos/28428584/pexels-photo-28428584.jpeg",
+        "alt": "Abstract 3D Blue Geometric Shapes",
+        "usage": "Hero Section Background (with overlay)"
+      },
+      "generation_flow_bg": {
+        "url": "https://images.unsplash.com/photo-1764268602042-88b05a211378",
+        "alt": "Neon Purple Abstract Flow",
+        "usage": "Subtle background for the generation/loading state"
+      },
+      "tech_abstract": {
+        "url": "https://images.pexels.com/photos/28428592/pexels-photo-28428592.jpeg",
+        "alt": "3D Cube Blue Blocks",
+        "usage": "Feature section or 'How it works' visual"
+      }
+    },
+    "icons": {
+      "library": "Lucide React",
+      "style": "Stroke width 1.5px or 2px, consistent sizing (w-5 h-5 or w-6 h-6)"
+    }
+  },
+  "feature_specific_guidelines": {
+    "prompt_input": {
+      "description": "The core interaction. Must feel substantial.",
+      "style": "Large text area (min-h-[120px]), clear focus state, 'Generate' button attached or nearby."
+    },
+    "variant_cards": {
+      "description": "Displays the 3 generated UI options.",
+      "style": "Must handle different aspect ratios. Include 'Preview', 'Code', and 'Export' actions clearly separated."
+    },
+    "figma_export": {
+      "description": "The payoff moment.",
+      "style": "Use the official Figma logo colors or a high-contrast 'Success' state when export is complete."
+    }
+  },
+  "instructions_to_main_agent": {
+    "setup": [
+      "Install 'lucide-react' for icons.",
+      "Update 'tailwind.config.js' with the new color palette (extend theme).",
+      "Add the font links (Outfit, Inter, JetBrains Mono) to index.html."
+    ],
+    "implementation_order": [
+      "1. Configure Tailwind Theme & Global CSS",
+      "2. Build the 'Magic Input' component",
+      "3. Create the 'Variant Card' component",
+      "4. Assemble the Landing Page",
+      "5. Implement the Generation Results View"
+    ],
+    "universal_rules": [
+      "Use 'sonner' for toast notifications (e.g., 'Export Successful').",
+      "Ensure all interactive elements have hover states.",
+      "Use 'data-testid' for all key elements."
+    ]
+  }
+}
