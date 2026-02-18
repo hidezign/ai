@@ -372,6 +372,7 @@ async def figma_callback(code: str = Query(...), state: str = Query(...)):
         token_data = token_response.json()
         access_token = token_data.get("access_token", "")
         refresh_token = token_data.get("refresh_token", "")
+        expires_in = token_data.get("expires_in", 86400)
         
         if not access_token:
             logger.error(f"No access token in response: {token_data}")
