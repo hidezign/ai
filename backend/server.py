@@ -8,6 +8,7 @@ import logging
 import json
 import httpx
 import base64
+from urllib.parse import urlencode, quote
 from pathlib import Path
 from pydantic import BaseModel, Field
 from typing import List, Optional
