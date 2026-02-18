@@ -368,6 +368,78 @@ export default function LandingPage({ sessionId, figmaConnected, figmaUser, onCo
           ))}
         </motion.div>
       </main>
+
+      {/* Figma Setup Dialog */}
+      <Dialog open={showFigmaSetup} onOpenChange={setShowFigmaSetup}>
+        <DialogContent className="bg-[#121212] border-white/10 text-[#EDEDED] max-w-lg">
+          <DialogHeader>
+            <DialogTitle className="font-heading text-lg flex items-center gap-2">
+              <Figma className="w-5 h-5" />
+              Figma App Setup
+            </DialogTitle>
+            <DialogDescription className="text-[#A1A1AA]">
+              Follow these steps to connect your Figma account
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4 mt-2">
+            {figmaSetupInfo ? (
+              <>
+                <div className="space-y-3">
+                  <div className="text-sm text-[#A1A1AA]">
+                    <p className="font-medium text-[#EDEDED] mb-2">1. Open Figma Developer Settings</p>
+                    <a
+                      href="https://www.figma.com/developers/apps"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 text-indigo-400 hover:text-indigo-300 transition-colors"
+                      data-testid="figma-dev-link"
+                    >
+                      figma.com/developers/apps
+                      <ExternalLink className="w-3 h-3" />
+                    </a>
+                  </div>
+                  <div className="text-sm text-[#A1A1AA]">
+                    <p className="font-medium text-[#EDEDED] mb-2">2. Add this Callback URL to your app</p>
+                    <div className="flex items-center gap-2">
+                      <code className="flex-1 bg-[#0A0A0A] text-indigo-300 px-3 py-2 rounded-lg text-xs font-mono break-all border border-white/5" data-testid="callback-url-display">
+                        {figmaSetupInfo.callback_url}
+                      </code>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="h-8 w-8 text-[#A1A1AA] hover:text-[#EDEDED] flex-shrink-0"
+                        onClick={copyCallbackUrl}
+                        data-testid="copy-callback-url-btn"
+                      >
+                        <Copy className="w-4 h-4" />
+                      </Button>
+                    </div>
+                  </div>
+                  <div className="text-sm text-[#A1A1AA]">
+                    <p className="font-medium text-[#EDEDED] mb-1">3. Ensure these scopes are enabled</p>
+                    <code className="bg-[#0A0A0A] text-green-400 px-3 py-1.5 rounded-lg text-xs font-mono border border-white/5">file_content:read</code>
+                  </div>
+                  <div className="text-sm text-[#A1A1AA]">
+                    <p className="font-medium text-[#EDEDED] mb-1">4. Save your Figma app, then click below</p>
+                  </div>
+                </div>
+                <Button
+                  className="w-full bg-gradient-to-r from-indigo-500 to-purple-500 hover:from-indigo-600 hover:to-purple-600 text-white gap-2"
+                  onClick={() => { setShowFigmaSetup(false); onConnectFigma(); }}
+                  data-testid="connect-after-setup-btn"
+                >
+                  <Figma className="w-4 h-4" />
+                  Connect to Figma
+                </Button>
+              </>
+            ) : (
+              <div className="flex items-center justify-center py-8">
+                <div className="w-6 h-6 border-2 border-indigo-500/30 border-t-indigo-500 rounded-full animate-spin" />
+              </div>
+            )}
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
