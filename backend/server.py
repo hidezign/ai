@@ -428,6 +428,23 @@ async def figma_status(session_id: str):
     }
 
 
+@api_router.get("/figma/setup-info")
+async def figma_setup_info(origin: str = Query(...)):
+    """Return the callback URL that must be registered in Figma app settings."""
+    callback_url = f"{origin.rstrip('/')}/api/figma/callback"
+    return {
+        "callback_url": callback_url,
+        "client_id": FIGMA_CLIENT_ID,
+        "setup_steps": [
+            "1. Go to https://www.figma.com/developers/apps",
+            "2. Find your app or create one",
+            f"3. Add this callback URL: {callback_url}",
+            "4. Ensure scope 'file_content:read' is enabled",
+            "5. Save and try connecting again"
+        ]
+    }
+
+
 # --- Export ---
 @api_router.post("/export-to-figma")
 async def export_to_figma(request: ExportRequest):
