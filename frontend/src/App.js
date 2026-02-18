@@ -47,12 +47,17 @@ function AppRoutes() {
       setFigmaConnected(true);
       const user = searchParams.get("figma_user");
       if (user) {
-        setFigmaUser({ name: user });
-        toast.success(`Connected to Figma as ${user}`);
+        setFigmaUser({ name: decodeURIComponent(user) });
+        toast.success(`Connected to Figma as ${decodeURIComponent(user)}`);
       }
+      // Clean URL params
+      window.history.replaceState({}, '', window.location.pathname);
     }
     if (searchParams.get("figma_error")) {
-      toast.error("Failed to connect to Figma. Please try again.");
+      const error = decodeURIComponent(searchParams.get("figma_error"));
+      toast.error(`Figma connection failed: ${error}. Check that the callback URL is registered in your Figma app settings.`);
+      // Clean URL params
+      window.history.replaceState({}, '', window.location.pathname);
     }
   }, [searchParams]);
 
