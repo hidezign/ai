@@ -1,11 +1,12 @@
 import { useState } from "react";
-import { Wand2, Monitor, Tablet, Smartphone, Palette, ChevronDown, Sparkles, Figma, LogOut, Layers, Zap, ArrowRight } from "lucide-react";
+import { Wand2, Monitor, Tablet, Smartphone, Palette, ChevronDown, Sparkles, Figma, LogOut, Layers, Zap, ArrowRight, Info, ExternalLink, Copy } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { toast } from "sonner";
 import axios from "axios";
 import { API } from "@/App";
