@@ -1,16 +1,16 @@
 {
   "summary": {
-    "tests_passed": 8,
-    "tests_total": 8,
+    "tests_passed": 9,
+    "tests_total": 9,
     "success_rate": "100.0%",
-    "test_timestamp": "2026-02-18T15:41:12.477222"
+    "test_timestamp": "2026-02-18T15:51:57.018905"
   },
   "detailed_results": [
     {
       "test": "Health Check",
       "passed": true,
       "details": "API is responding correctly",
-      "timestamp": "2026-02-18T15:41:00.610423",
+      "timestamp": "2026-02-18T15:51:43.497505",
       "response_data": {
         "message": "Prompt2UI Web API"
       }
@@ -19,9 +19,9 @@
       "test": "Generate Variants",
       "passed": true,
       "details": "Generated 3 variants",
-      "timestamp": "2026-02-18T15:41:11.342862",
+      "timestamp": "2026-02-18T15:51:56.033414",
       "response_data": {
-        "project_id": "dd1f1aff-7b41-43da-8180-4e4926448134",
+        "project_id": "d3c27540-25ec-41e9-8bd1-8a017bc13e22",
         "variant_count": 3,
         "quality_results_count": 3
       }
@@ -29,17 +29,17 @@
     {
       "test": "List Projects",
       "passed": true,
-      "details": "Retrieved 2 projects",
-      "timestamp": "2026-02-18T15:41:11.592219",
+      "details": "Retrieved 5 projects",
+      "timestamp": "2026-02-18T15:51:56.191643",
       "response_data": {
-        "project_count": 2
+        "project_count": 5
       }
     },
     {
       "test": "Get Project 637d94d8...",
       "passed": true,
       "details": "Project retrieved successfully",
-      "timestamp": "2026-02-18T15:41:11.770371",
+      "timestamp": "2026-02-18T15:51:56.344156",
       "response_data": {
         "project_id": "637d94d8-ccf7-4b8d-81ea-e960b986d660",
         "variant_count": 3,
@@ -50,18 +50,39 @@
     {
       "test": "Figma Auth",
       "passed": true,
-      "details": "Figma OAuth URL generated",
-      "timestamp": "2026-02-18T15:41:11.947032",
+      "details": "Figma OAuth URL with correct scope and encoding",
+      "timestamp": "2026-02-18T15:51:56.499844",
       "response_data": {
-        "auth_url_contains_figma": true,
-        "auth_url_contains_client_id": true
+        "auth_url_valid": true,
+        "callback_url": "https://ui-from-prompt.preview.emergentagent.com/api/figma/callback",
+        "scope_correct": true,
+        "checks": {
+          "figma_oauth_base": true,
+          "client_id_present": true,
+          "correct_scope": true,
+          "callback_url_present": true,
+          "state_parameter": true,
+          "response_type": true
+        }
+      }
+    },
+    {
+      "test": "Figma Setup Info",
+      "passed": true,
+      "details": "Setup info returned correctly",
+      "timestamp": "2026-02-18T15:51:56.608373",
+      "response_data": {
+        "callback_url": "https://ui-from-prompt.preview.emergentagent.com/api/figma/callback",
+        "client_id_length": 22,
+        "setup_steps_count": 5,
+        "callback_url_valid": true
       }
     },
     {
       "test": "Figma Status",
       "passed": true,
       "details": "Figma connection status: False",
-      "timestamp": "2026-02-18T15:41:12.054730",
+      "timestamp": "2026-02-18T15:51:56.727214",
       "response_data": {
         "connected": false,
         "user_name": "",
@@ -72,7 +93,7 @@
       "test": "Figma Disconnect",
       "passed": true,
       "details": "Figma disconnect: True",
-      "timestamp": "2026-02-18T15:41:12.239965",
+      "timestamp": "2026-02-18T15:51:56.841477",
       "response_data": {
         "disconnected": true
       }
@@ -81,12 +102,12 @@
       "test": "Export to Figma",
       "passed": true,
       "details": "Export data generated successfully",
-      "timestamp": "2026-02-18T15:41:12.475268",
+      "timestamp": "2026-02-18T15:51:57.018622",
       "response_data": {
         "figma_connected": false,
         "has_figma_node_tree": true,
         "has_svg_content": true,
-        "variant_name": "Minimalist Variant"
+        "variant_name": "Minimalist Design"
       }
     }
   ]
