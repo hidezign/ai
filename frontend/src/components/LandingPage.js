@@ -118,16 +118,34 @@ export default function LandingPage({ sessionId, figmaConnected, figmaUser, onCo
               </Tooltip>
             </TooltipProvider>
           ) : (
-            <Button
-              variant="outline"
-              size="sm"
-              className="border-white/10 text-[#A1A1AA] hover:text-[#EDEDED] hover:border-white/20 gap-2"
-              onClick={onConnectFigma}
-              data-testid="figma-connect-btn"
-            >
-              <Figma className="w-4 h-4" />
-              <span className="hidden sm:inline">Connect Figma</span>
-            </Button>
+            <div className="flex items-center gap-2">
+              <Button
+                variant="outline"
+                size="sm"
+                className="border-white/10 text-[#A1A1AA] hover:text-[#EDEDED] hover:border-white/20 gap-2"
+                onClick={onConnectFigma}
+                data-testid="figma-connect-btn"
+              >
+                <Figma className="w-4 h-4" />
+                <span className="hidden sm:inline">Connect Figma</span>
+              </Button>
+              <TooltipProvider>
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="h-8 w-8 text-[#52525B] hover:text-[#A1A1AA]"
+                      onClick={handleFigmaSetup}
+                      data-testid="figma-setup-btn"
+                    >
+                      <Info className="w-4 h-4" />
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent>Figma Setup Help</TooltipContent>
+                </Tooltip>
+              </TooltipProvider>
+            </div>
           )}
         </div>
       </nav>
