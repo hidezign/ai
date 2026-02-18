@@ -267,6 +267,7 @@ class Prompt2UIAPITester:
             return False
 
     def test_figma_status(self):
+        """Test GET /api/figma/status/{session_id} endpoint"""
         status_code, data = self.make_request("GET", f"/figma/status/{self.session_id}")
         
         if status_code == 200:
