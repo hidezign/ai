@@ -348,6 +348,7 @@ class Prompt2UIAPITester:
             self.test_list_projects,
             self.test_get_specific_project,
             self.test_figma_auth,
+            self.test_figma_setup_info,  # New endpoint test
             self.test_figma_status,
             self.test_figma_disconnect,
             self.test_export_to_figma,
