@@ -1,15 +1,23 @@
-from fastapi import FastAPI, APIRouter
+from fastapi import FastAPI, APIRouter, HTTPException, Query
+from fastapi.responses import RedirectResponse
 from dotenv import load_dotenv
 from starlette.middleware.cors import CORSMiddleware
 from motor.motor_asyncio import AsyncIOMotorClient
 import os
 import logging
+import json
+import httpx
+import base64
 from pathlib import Path
-from pydantic import BaseModel, Field, ConfigDict
-from typing import List
+from pydantic import BaseModel, Field
+from typing import List, Optional
 import uuid
 from datetime import datetime, timezone
+from cryptography.fernet import Fernet
+from emergentintegrations.llm.chat import LlmChat, UserMessage
 
+from figma_serializer import serialize_variant_to_figma, generate_svg_from_variant
+from quality_checks import validate_variant
 
 ROOT_DIR = Path(__file__).parent
 load_dotenv(ROOT_DIR / '.env')
@@ -19,54 +27,421 @@ mongo_url = os.environ['MONGO_URL']
 client = AsyncIOMotorClient(mongo_url)
 db = client[os.environ['DB_NAME']]
 
-# Create the main app without a prefix
-app = FastAPI()
+# Config
+EMERGENT_LLM_KEY = os.environ.get('EMERGENT_LLM_KEY')
+FIGMA_CLIENT_ID = os.environ.get('FIGMA_CLIENT_ID')
+FIGMA_CLIENT_SECRET = os.environ.get('FIGMA_CLIENT_SECRET')
+ENCRYPTION_KEY = os.environ.get('ENCRYPTION_KEY', 'default_key_change_me')
 
-# Create a router with the /api prefix
+# Generate Fernet key from the encryption key
+fernet_key = base64.urlsafe_b64encode(ENCRYPTION_KEY.ljust(32)[:32].encode())
+fernet = Fernet(fernet_key)
+
+app = FastAPI()
 api_router = APIRouter(prefix="/api")
 
+# Configure logging
+logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
+logger = logging.getLogger(__name__)
 
-# Define Models
-class StatusCheck(BaseModel):
-    model_config = ConfigDict(extra="ignore")  # Ignore MongoDB's _id field
-    
-    id: str = Field(default_factory=lambda: str(uuid.uuid4()))
-    client_name: str
-    timestamp: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
-class StatusCheckCreate(BaseModel):
-    client_name: str
+# ============ Models ============
 
-# Add your routes to the router instead of directly to app
+class GenerateRequest(BaseModel):
+    prompt: str
+    device: str = "desktop"
+    preset: str = "landing_page"
+    brand: dict = Field(default_factory=lambda: {
+        "primaryColor": "#6366F1",
+        "secondaryColor": "#A855F7",
+        "font": "Inter",
+        "name": "Brand"
+    })
+
+class ExportRequest(BaseModel):
+    project_id: str
+    variant_index: int
+    session_id: str
+
+class FigmaAuthResponse(BaseModel):
+    connected: bool
+    user_name: Optional[str] = None
+    user_email: Optional[str] = None
+
+
+# ============ Helper Functions ============
+
+def encrypt_token(token: str) -> str:
+    return fernet.encrypt(token.encode()).decode()
+
+def decrypt_token(encrypted: str) -> str:
+    return fernet.decrypt(encrypted.encode()).decode()
+
+
+SYSTEM_PROMPT = """You are an expert UI/UX designer. Given a text prompt, generate a multi-screen UI prototype specification.
+
+You MUST return EXACTLY a valid JSON object with this structure:
+{
+  "variants": [
+    {
+      "name": "Variant Name",
+      "description": "Brief description of the design approach",
+      "screens": [
+        {
+          "name": "Screen Name",
+          "components": [
+            {
+              "type": "navbar|hero|card|list|cta|form|footer",
+              ...component-specific properties
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
+
+Component types and their properties:
+- navbar: { "type": "navbar", "items": ["Home", "Features", "Pricing", "Contact"] }
+- hero: { "type": "hero", "heading": "...", "subtext": "...", "buttonText": "..." }
+- card: { "type": "card", "title": "...", "body": "..." }
+- list: { "type": "list", "items": ["...", "..."] }
+- cta: { "type": "cta", "text": "...", "buttonText": "..." }
+- form: { "type": "form", "fields": ["Email", "Password"], "buttonText": "Submit" }
+- footer: { "type": "footer", "links": ["Privacy", "Terms", "Contact"] }
+
+Rules:
+1. Generate EXACTLY 3 variants with different design approaches
+2. Each variant should have 2-4 screens
+3. Every screen must have at least one CTA
+4. Use the brand colors and font mentioned in the prompt
+5. Make each variant distinctly different (e.g., minimal, bold, corporate)
+6. Return ONLY valid JSON, no markdown, no code blocks, no explanation"""
+
+
+async def generate_variants(prompt: str, device: str, preset: str, brand: dict) -> list:
+    """Call OpenAI to generate 3 UI variants."""
+    chat = LlmChat(
+        api_key=EMERGENT_LLM_KEY,
+        session_id=f"gen-{uuid.uuid4()}",
+        system_message=SYSTEM_PROMPT
+    )
+    chat.with_model("openai", "gpt-4o")
+
+    user_prompt = f"""Generate a UI prototype for: {prompt}
+
+Device: {device}
+Preset: {preset}
+Brand:
+- Primary Color: {brand.get('primaryColor', '#6366F1')}
+- Secondary Color: {brand.get('secondaryColor', '#A855F7')}
+- Font: {brand.get('font', 'Inter')}
+- Brand Name: {brand.get('name', 'Brand')}
+
+Return 3 variants as JSON."""
+
+    message = UserMessage(text=user_prompt)
+    response = await chat.send_message(message)
+
+    # Parse the response
+    try:
+        # Try to extract JSON from the response
+        response_text = response.strip()
+        if response_text.startswith("```"):
+            # Remove markdown code block
+            lines = response_text.split('\n')
+            json_lines = []
+            in_block = False
+            for line in lines:
+                if line.startswith("```"):
+                    in_block = not in_block
+                    continue
+                if in_block or not line.startswith("```"):
+                    json_lines.append(line)
+            response_text = '\n'.join(json_lines)
+        
+        data = json.loads(response_text)
+        variants = data.get("variants", [])
+        if not variants:
+            raise ValueError("No variants in response")
+        return variants[:3]
+    except (json.JSONDecodeError, ValueError) as e:
+        logger.error(f"Failed to parse LLM response: {e}")
+        logger.error(f"Response was: {response[:500]}")
+        # Return fallback variants
+        return get_fallback_variants(brand)
+
+
+def get_fallback_variants(brand: dict) -> list:
+    """Return fallback variants if LLM fails."""
+    primary = brand.get("primaryColor", "#6366F1")
+    name = brand.get("name", "Brand")
+    return [
+        {
+            "name": "Minimal Clean",
+            "description": "A clean, minimalist approach with ample whitespace",
+            "screens": [
+                {
+                    "name": "Home",
+                    "components": [
+                        {"type": "navbar", "items": ["Home", "Features", "Pricing", "Contact"]},
+                        {"type": "hero", "heading": f"Welcome to {name}", "subtext": "Build something extraordinary with our platform", "buttonText": "Get Started"},
+                        {"type": "card", "title": "Fast & Reliable", "body": "Lightning-fast performance you can count on"},
+                        {"type": "card", "title": "Secure by Design", "body": "Enterprise-grade security built into every layer"},
+                        {"type": "cta", "text": "Ready to transform your workflow?", "buttonText": "Start Free Trial"},
+                        {"type": "footer", "links": ["Privacy", "Terms", "Contact"]}
+                    ]
+                }
+            ]
+        },
+        {
+            "name": "Bold & Dynamic",
+            "description": "Eye-catching design with strong visual hierarchy",
+            "screens": [
+                {
+                    "name": "Landing",
+                    "components": [
+                        {"type": "navbar", "items": ["Home", "Solutions", "Pricing", "Blog"]},
+                        {"type": "hero", "heading": f"{name}: Reimagined", "subtext": "The future of design is here", "buttonText": "Explore Now"},
+                        {"type": "list", "items": ["AI-Powered Design", "Real-time Collaboration", "Instant Export", "Version Control"]},
+                        {"type": "form", "fields": ["Full Name", "Email", "Company"], "buttonText": "Request Demo"},
+                        {"type": "footer", "links": ["About", "Blog", "Careers", "Support"]}
+                    ]
+                }
+            ]
+        },
+        {
+            "name": "Corporate Professional",
+            "description": "Trustworthy, professional layout for enterprise audiences",
+            "screens": [
+                {
+                    "name": "Main",
+                    "components": [
+                        {"type": "navbar", "items": ["Products", "Solutions", "Enterprise", "Contact"]},
+                        {"type": "hero", "heading": f"Enterprise {name}", "subtext": "Trusted by Fortune 500 companies worldwide", "buttonText": "Contact Sales"},
+                        {"type": "card", "title": "99.9% Uptime", "body": "Industry-leading reliability with guaranteed SLAs"},
+                        {"type": "card", "title": "SOC2 Certified", "body": "Full compliance with enterprise security standards"},
+                        {"type": "card", "title": "24/7 Support", "body": "Dedicated support team available around the clock"},
+                        {"type": "cta", "text": "Join 10,000+ companies using our platform", "buttonText": "Schedule Demo"},
+                        {"type": "footer", "links": ["Security", "Compliance", "Status", "Legal"]}
+                    ]
+                }
+            ]
+        }
+    ]
+
+
+# ============ Routes ============
+
 @api_router.get("/")
 async def root():
-    return {"message": "Hello World"}
+    return {"message": "Prompt2UI Web API"}
 
-@api_router.post("/status", response_model=StatusCheck)
-async def create_status_check(input: StatusCheckCreate):
-    status_dict = input.model_dump()
-    status_obj = StatusCheck(**status_dict)
-    
-    # Convert to dict and serialize datetime to ISO string for MongoDB
-    doc = status_obj.model_dump()
-    doc['timestamp'] = doc['timestamp'].isoformat()
-    
-    _ = await db.status_checks.insert_one(doc)
-    return status_obj
 
-@api_router.get("/status", response_model=List[StatusCheck])
-async def get_status_checks():
-    # Exclude MongoDB's _id field from the query results
-    status_checks = await db.status_checks.find({}, {"_id": 0}).to_list(1000)
+# --- Generate ---
+@api_router.post("/generate")
+async def generate_ui(request: GenerateRequest):
+    """Generate 3 UI variants from a text prompt."""
+    project_id = str(uuid.uuid4())
     
-    # Convert ISO string timestamps back to datetime objects
-    for check in status_checks:
-        if isinstance(check['timestamp'], str):
-            check['timestamp'] = datetime.fromisoformat(check['timestamp'])
+    variants = await generate_variants(
+        request.prompt,
+        request.device,
+        request.preset,
+        request.brand
+    )
     
-    return status_checks
+    # Run quality checks on each variant
+    quality_results = []
+    for variant in variants:
+        qr = validate_variant(variant)
+        quality_results.append(qr)
+    
+    # Store project
+    project = {
+        "id": project_id,
+        "prompt": request.prompt,
+        "device": request.device,
+        "preset": request.preset,
+        "brand": request.brand,
+        "variants": variants,
+        "quality_results": quality_results,
+        "created_at": datetime.now(timezone.utc).isoformat()
+    }
+    await db.projects.insert_one(project)
+    
+    return {
+        "project_id": project_id,
+        "variants": variants,
+        "quality_results": quality_results
+    }
 
-# Include the router in the main app
+
+# --- Projects ---
+@api_router.get("/projects")
+async def list_projects():
+    """List recent projects."""
+    projects = await db.projects.find({}, {"_id": 0}).sort("created_at", -1).to_list(50)
+    return {"projects": projects}
+
+
+@api_router.get("/projects/{project_id}")
+async def get_project(project_id: str):
+    """Get a specific project."""
+    project = await db.projects.find_one({"id": project_id}, {"_id": 0})
+    if not project:
+        raise HTTPException(status_code=404, detail="Project not found")
+    return project
+
+
+# --- Figma OAuth ---
+@api_router.get("/figma/auth")
+async def figma_auth(session_id: str = Query(...), redirect_url: str = Query(...)):
+    """Initiate Figma OAuth flow."""
+    state = f"{session_id}|{redirect_url}"
+    encoded_state = base64.urlsafe_b64encode(state.encode()).decode()
+    
+    callback_url = f"{redirect_url.split('/figma')[0]}/api/figma/callback"
+    
+    figma_auth_url = (
+        f"https://www.figma.com/oauth?"
+        f"client_id={FIGMA_CLIENT_ID}"
+        f"&redirect_uri={callback_url}"
+        f"&scope=files:read"
+        f"&state={encoded_state}"
+        f"&response_type=code"
+    )
+    return {"auth_url": figma_auth_url}
+
+
+@api_router.get("/figma/callback")
+async def figma_callback(code: str = Query(...), state: str = Query(...)):
+    """Handle Figma OAuth callback."""
+    try:
+        decoded_state = base64.urlsafe_b64decode(state.encode()).decode()
+        session_id, redirect_url = decoded_state.split("|", 1)
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid state parameter")
+    
+    callback_url = f"{redirect_url.split('/figma')[0]}/api/figma/callback"
+    
+    # Exchange code for token
+    auth_string = f"{FIGMA_CLIENT_ID}:{FIGMA_CLIENT_SECRET}"
+    auth_header = base64.b64encode(auth_string.encode()).decode()
+    
+    async with httpx.AsyncClient() as http_client:
+        token_response = await http_client.post(
+            "https://api.figma.com/v1/oauth/token",
+            headers={
+                "Authorization": f"Basic {auth_header}",
+                "Content-Type": "application/x-www-form-urlencoded"
+            },
+            data={
+                "redirect_uri": callback_url,
+                "code": code,
+                "grant_type": "authorization_code"
+            }
+        )
+    
+    if token_response.status_code != 200:
+        logger.error(f"Figma token error: {token_response.text}")
+        return RedirectResponse(url=f"{redirect_url}?figma_error=token_exchange_failed")
+    
+    token_data = token_response.json()
+    access_token = token_data.get("access_token", "")
+    refresh_token = token_data.get("refresh_token", "")
+    expires_in = token_data.get("expires_in", 86400)
+    
+    # Get user info
+    user_info = {}
+    async with httpx.AsyncClient() as http_client:
+        me_response = await http_client.get(
+            "https://api.figma.com/v1/me",
+            headers={"Authorization": f"Bearer {access_token}"}
+        )
+        if me_response.status_code == 200:
+            user_info = me_response.json()
+    
+    # Store encrypted token
+    await db.figma_tokens.update_one(
+        {"session_id": session_id},
+        {"$set": {
+            "session_id": session_id,
+            "access_token": encrypt_token(access_token),
+            "refresh_token": encrypt_token(refresh_token) if refresh_token else "",
+            "expires_at": datetime.now(timezone.utc).isoformat(),
+            "user_handle": user_info.get("handle", ""),
+            "user_email": user_info.get("email", ""),
+            "user_img_url": user_info.get("img_url", ""),
+        }},
+        upsert=True
+    )
+    
+    return RedirectResponse(url=f"{redirect_url}?figma_connected=true&figma_user={user_info.get('handle', '')}")
+
+
+@api_router.get("/figma/status/{session_id}")
+async def figma_status(session_id: str):
+    """Check if user has connected Figma."""
+    token_doc = await db.figma_tokens.find_one({"session_id": session_id}, {"_id": 0})
+    if not token_doc:
+        return {"connected": False}
+    
+    return {
+        "connected": True,
+        "user_name": token_doc.get("user_handle", ""),
+        "user_email": token_doc.get("user_email", ""),
+        "user_img_url": token_doc.get("user_img_url", ""),
+    }
+
+
+# --- Export ---
+@api_router.post("/export-to-figma")
+async def export_to_figma(request: ExportRequest):
+    """Convert variant to Figma node structure and return exportable data."""
+    project = await db.projects.find_one({"id": request.project_id}, {"_id": 0})
+    if not project:
+        raise HTTPException(status_code=404, detail="Project not found")
+    
+    variants = project.get("variants", [])
+    if request.variant_index >= len(variants):
+        raise HTTPException(status_code=400, detail="Invalid variant index")
+    
+    variant = variants[request.variant_index]
+    brand = project.get("brand", {})
+    device = project.get("device", "desktop")
+    
+    # Check Figma connection
+    token_doc = await db.figma_tokens.find_one({"session_id": request.session_id}, {"_id": 0})
+    figma_connected = token_doc is not None
+    
+    # Quality checks
+    quality = validate_variant(variant)
+    
+    # Serialize to Figma node tree
+    figma_tree = serialize_variant_to_figma(variant, brand, device)
+    
+    # Generate SVG
+    svg_content = generate_svg_from_variant(variant, brand, device)
+    
+    return {
+        "figma_connected": figma_connected,
+        "figma_node_tree": figma_tree,
+        "svg_content": svg_content,
+        "quality_checks": quality,
+        "export_note": "Figma REST API does not support direct file creation. Use the Figma node tree JSON with a Figma plugin, or import the SVG directly into Figma.",
+        "variant_name": variant.get("name", "Variant"),
+    }
+
+
+@api_router.post("/figma/disconnect/{session_id}")
+async def figma_disconnect(session_id: str):
+    """Disconnect Figma account."""
+    await db.figma_tokens.delete_one({"session_id": session_id})
+    return {"disconnected": True}
+
+
+# Include the router
 app.include_router(api_router)
 
 app.add_middleware(
@@ -76,13 +451,6 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
-
-# Configure logging
-logging.basicConfig(
-    level=logging.INFO,
-    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
-)
-logger = logging.getLogger(__name__)
 
 @app.on_event("shutdown")
 async def shutdown_db_client():
