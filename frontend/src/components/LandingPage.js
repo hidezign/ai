@@ -37,6 +37,8 @@ export default function LandingPage({ sessionId, figmaConnected, figmaUser, onCo
   const [brandName, setBrandName] = useState("");
   const [loading, setLoading] = useState(false);
   const [showBrand, setShowBrand] = useState(false);
+  const [showFigmaSetup, setShowFigmaSetup] = useState(false);
+  const [figmaSetupInfo, setFigmaSetupInfo] = useState(null);
 
   const handleGenerate = async () => {
     if (!prompt.trim()) {
@@ -57,6 +59,25 @@ export default function LandingPage({ sessionId, figmaConnected, figmaUser, onCo
       toast.error("Generation failed. Please try again.");
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleFigmaSetup = async () => {
+    try {
+      const res = await axios.get(`${API}/figma/setup-info`, {
+        params: { origin: window.location.origin }
+      });
+      setFigmaSetupInfo(res.data);
+      setShowFigmaSetup(true);
+    } catch {
+      toast.error("Failed to get setup info");
+    }
+  };
+
+  const copyCallbackUrl = () => {
+    if (figmaSetupInfo?.callback_url) {
+      navigator.clipboard.writeText(figmaSetupInfo.callback_url);
+      toast.success("Callback URL copied!");
     }
   };
 
